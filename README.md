@@ -43,6 +43,12 @@ tab 5 / sim (app-ios)
 herdr plugin action invoke rjyo.window-title-sync.refresh
 ```
 
+On Windows the action id is `refresh-win` (Herdr rejects duplicate action ids across platforms):
+
+```powershell
+herdr plugin action invoke rjyo.window-title-sync.refresh-win
+```
+
 ## Privacy
 
 The plugin runs locally and does not send data over the network. As a fallback, it reads local Codex and Claude Code session JSONL files to find a useful title when Herdr does not expose one directly. That means prompt text may appear in your terminal window/tab title.
@@ -50,8 +56,10 @@ The plugin runs locally and does not send data over the network. As a fallback, 
 ## Requirements
 
 - Herdr `0.7.0` or newer
-- Bun available on `PATH`
-- macOS or Linux
+- macOS, Linux, or Windows
+- On macOS/Linux: Bun available on `PATH`. On Windows: Windows PowerShell (built in) — the plugin
+  ships a PowerShell port (`sync-title.ps1`) that needs no Bun/Node, since Herdr's `bash` on
+  Windows is WSL and can't drive the unix script.
 
 ## License
 

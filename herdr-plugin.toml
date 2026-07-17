@@ -3,54 +3,122 @@ name = "Window Title Sync"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
 description = "Sync the outer terminal title to the focused Herdr workspace, tab, and agent session."
-platforms = ["macos", "linux"]
+platforms = ["macos", "linux", "windows"]
+
+# Each item is gated by `platforms`: unix runs `bun sync-title.js`, Windows runs the PowerShell
+# port `sync-title.ps1` (herdr runs no shell on Windows and its `bash` is WSL, so the unix command
+# can't drive it). herdr rejects duplicate *action* ids, so the Windows refresh is `refresh-win`;
+# duplicate event `on` triggers are allowed, so each event simply gets a second, Windows-gated entry.
 
 [[actions]]
 id = "refresh"
 title = "Refresh terminal title"
 contexts = ["workspace", "tab", "pane"]
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+
+[[actions]]
+id = "refresh-win"
+title = "Refresh terminal title"
+contexts = ["workspace", "tab", "pane"]
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "workspace.focused"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "workspace.focused"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "workspace.renamed"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "workspace.renamed"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "workspace.updated"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "workspace.updated"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "tab.focused"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "tab.focused"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "tab.renamed"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "tab.renamed"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "pane.focused"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "pane.focused"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "pane.agent_detected"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "pane.agent_detected"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "pane.agent_status_changed"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "pane.agent_status_changed"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "pane.moved"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "pane.moved"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "pane.created"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "pane.created"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
 
 [[events]]
 on = "pane.closed"
 command = ["bun", "sync-title.js"]
+platforms = ["macos", "linux"]
+[[events]]
+on = "pane.closed"
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "sync-title.ps1"]
+platforms = ["windows"]
