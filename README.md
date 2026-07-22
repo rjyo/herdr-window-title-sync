@@ -20,6 +20,8 @@ herdr plugin link .
 
 ## What It Shows
 
+When a useful task title is available, the plugin also **renames the focused Herdr pane** and publishes `pane.report-metadata` (`--title` / `--display-agent`) so the Herdr sidebar matches the outer terminal title. Tab-number fallbacks are not written back as pane names.
+
 The plugin chooses the first available title:
 
 1. Herdr pane metadata title, when an integration reports one.

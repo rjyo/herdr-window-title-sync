@@ -218,11 +218,63 @@ function saveTitle(title) {
   writeFileSync(statePath, `${title}\n`);
 }
 
+/**
+ * When we derive a useful task title (not a bare tab fallback), also push it
+ * into Herdr pane metadata + pane rename. Official integrations only report
+ * lifecycle state today; this closes the loop so the Herdr sidebar and other
+ * plugins see the same task identity we put in the outer terminal title.
+ *
+ * Fail open: never block outer title sync if metadata/rename fails.
+ */
+function pushPaneTitle(title) {
+  try {
+    const pane = json(["pane", "current"])?.result?.pane;
+    const paneId = pane?.pane_id;
+    if (!paneId) return;
+
+    // Skip pure tab fallbacks like "2" / "2 / tab" / "tab 2".
+    const core = cleanPart(title).replace(/\s*\([^)]*\)\s*$/, "");
+    if (!core || /^(tab\s*)?\d+(\s*\/.*)?$/i.test(core)) return;
+    if (/^tab\s+\d+/i.test(core)) return;
+
+    // Prefer a short pane label without the workspace parenthetical.
+    const paneLabel = core.slice(0, 60);
+
+    try {
+      run(["pane", "rename", paneId, paneLabel]);
+    } catch {
+      // ignore
+    }
+    try {
+      run([
+        "pane",
+        "report-metadata",
+        paneId,
+        "--source",
+        "plugin:herdr-window-title-sync",
+        "--title",
+        paneLabel,
+        "--display-agent",
+        paneLabel,
+        "--token",
+        `task=${paneLabel}`,
+        "--ttl-ms",
+        "86400000",
+      ]);
+    } catch {
+      // ignore
+    }
+  } catch {
+    // ignore
+  }
+}
+
 try {
   const title = buildTitle();
   if (title !== lastTitle()) {
     run(["terminal", "title", "set", title]);
     saveTitle(title);
+    pushPaneTitle(title);
   }
   console.log(title);
 } catch (error) {
