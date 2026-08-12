@@ -7,6 +7,7 @@ import { dirname as pathDirname, join } from "node:path";
 const herdr = process.env.HERDR_BIN_PATH || "herdr";
 const stateDir = process.env.HERDR_PLUGIN_STATE_DIR || "/tmp";
 const statePath = join(stateDir, "last-title");
+const metadataStatePath = join(stateDir, "last-metadata");
 
 function run(args) {
   const result = spawnSync(herdr, args, {
@@ -90,22 +91,39 @@ function withWorkspace(title, name, max = 80) {
 }
 
 function agentTitle(pane) {
-  return cleanPart(pane?.display_agent || pane?.agent).toLowerCase();
+  return cleanPart(pane?.agent).toLowerCase();
 }
 
-function appTitle(pane) {
-  const agent = agentTitle(pane);
+/**
+ * Extract the raw task title from the pane, without rendering the agent prefix.
+ * This is the value we'll publish to metadata, keeping it separate from the
+ * fully-rendered outer title that includes the agent prefix.
+ */
+function rawTaskTitle(pane) {
   const title = cleanPart(pane?.title);
-  if (title) return agent ? `${agent}: ${title}` : title;
+  if (title) return title;
 
   const status = cleanPart(pane?.custom_status);
-  if (agent && status) return `${agent}: ${status}`;
+  if (status) return status;
 
   const sessionTitle = sessionFileTitle(pane);
-  if (agent && sessionTitle) return `${agent}: ${sessionTitle}`;
   if (sessionTitle) return sessionTitle;
-  if (agent) return agent;
 
+  return "";
+}
+
+/**
+ * Build the fully-rendered title for the outer terminal title.
+ * This includes the agent prefix, but we keep the raw task title separate
+ * for metadata publication.
+ */
+function appTitle(pane) {
+  const agent = agentTitle(pane);
+  const task = rawTaskTitle(pane);
+  
+  if (task) return agent ? `${agent}: ${task}` : task;
+  if (agent) return agent;
+  
   return "";
 }
 
@@ -218,63 +236,83 @@ function saveTitle(title) {
   writeFileSync(statePath, `${title}\n`);
 }
 
-/**
- * When we derive a useful task title (not a bare tab fallback), also push it
- * into Herdr pane metadata + pane rename. Official integrations only report
- * lifecycle state today; this closes the loop so the Herdr sidebar and other
- * plugins see the same task identity we put in the outer terminal title.
- *
- * Fail open: never block outer title sync if metadata/rename fails.
- */
-function pushPaneTitle(title) {
+function lastMetadata() {
   try {
-    const pane = json(["pane", "current"])?.result?.pane;
-    const paneId = pane?.pane_id;
-    if (!paneId) return;
-
-    // Skip pure tab fallbacks like "2" / "2 / tab" / "tab 2".
-    const core = cleanPart(title).replace(/\s*\([^)]*\)\s*$/, "");
-    if (!core || /^(tab\s*)?\d+(\s*\/.*)?$/i.test(core)) return;
-    if (/^tab\s+\d+/i.test(core)) return;
-
-    // Prefer a short pane label without the workspace parenthetical.
-    const paneLabel = core.slice(0, 60);
-
-    try {
-      run(["pane", "rename", paneId, paneLabel]);
-    } catch {
-      // ignore
-    }
-    try {
-      run([
-        "pane",
-        "report-metadata",
-        paneId,
-        "--source",
-        "plugin:herdr-window-title-sync",
-        "--title",
-        paneLabel,
-        "--display-agent",
-        paneLabel,
-        "--token",
-        `task=${paneLabel}`,
-        "--ttl-ms",
-        "86400000",
-      ]);
-    } catch {
-      // ignore
-    }
+    return readFileSync(metadataStatePath, "utf8").trim();
   } catch {
-    // ignore
+    return "";
+  }
+}
+
+function saveMetadata(metadata) {
+  mkdirSync(pathDirname(metadataStatePath), { recursive: true });
+  writeFileSync(metadataStatePath, `${metadata}\n`);
+}
+
+/**
+ * Publish the raw task title to Herdr pane metadata for display-only purposes.
+ * This provides rich task context to the Herdr sidebar and other plugins without
+ * overwriting manual pane labels.
+ *
+ * Key design decisions:
+ * 1. Only publishes raw task title to --title, never to --display-agent (avoids feedback loop)
+ * 2. Does NOT call pane rename (preserves manual user labels)
+ * 3. Tracks metadata state separately from outer title state (enables independent retries)
+ * 4. Fails open (never blocks outer title sync if metadata publication fails)
+ */
+function publishPaneMetadata(paneId, taskTitle) {
+  if (!paneId || !taskTitle) return false;
+
+  // Skip pure tab fallbacks like "2" / "2 / tab" / "tab 2".
+  const core = cleanPart(taskTitle);
+  if (!core || /^(tab\s*)?\d+(\s*\/.*)?$/i.test(core)) return false;
+  if (/^tab\s+\d+/i.test(core)) return false;
+
+  // Prefer a short task title for metadata.
+  const metadataTitle = core.slice(0, 60);
+  const metadataKey = `${paneId}:${metadataTitle}`;
+
+  // Check if we've already published this exact metadata to avoid redundant calls.
+  if (metadataKey === lastMetadata()) return true;
+
+  try {
+    run([
+      "pane",
+      "report-metadata",
+      paneId,
+      "--source",
+      "plugin:herdr-window-title-sync",
+      "--title",
+      metadataTitle,
+      "--token",
+      `task=${metadataTitle}`,
+      "--ttl-ms",
+      "86400000",
+    ]);
+    saveMetadata(metadataKey);
+    return true;
+  } catch {
+    return false;
   }
 }
 
 try {
+  // Get current pane and extract raw task title for metadata.
+  const pane = json(["pane", "current"])?.result?.pane;
+  const paneId = pane?.pane_id;
+  const taskTitle = pane ? rawTaskTitle(pane) : "";
+
+  // Publish metadata independently of outer title updates.
+  // This ensures metadata retries work even when the outer title hasn't changed.
+  if (paneId && taskTitle) {
+    publishPaneMetadata(paneId, taskTitle);
+  }
+
+  // Build and update outer terminal title if changed.
   const title = buildTitle();
   if (title !== lastTitle()) {
     run(["terminal", "title", "set", title]);
     saveTitle(title);
-    pushPaneTitle(title);
   }
   console.log(title);
 } catch (error) {
