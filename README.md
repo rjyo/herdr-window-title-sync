@@ -20,7 +20,7 @@ herdr plugin link .
 
 ## What It Shows
 
-When a useful task title is available, the plugin also **renames the focused Herdr pane** and publishes `pane.report-metadata` (`--title` / `--display-agent`) so the Herdr sidebar matches the outer terminal title. Tab-number fallbacks are not written back as pane names.
+When a useful task title is available, the plugin publishes `pane.report-metadata` (`--title` and a task token only) so the Herdr sidebar can show the same task without renaming the pane or writing `--display-agent`. Manual pane labels stay intact. Tab-number fallbacks are not written back as metadata.
 
 The plugin chooses the first available title:
 
