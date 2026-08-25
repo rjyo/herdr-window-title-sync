@@ -1,6 +1,6 @@
 id = "rjyo.window-title-sync"
 name = "Window Title Sync"
-version = "0.1.0"
+version = "0.2.0"
 min_herdr_version = "0.7.0"
 description = "Sync the outer terminal title to the focused Herdr workspace, tab, and agent session."
 platforms = ["macos", "linux"]

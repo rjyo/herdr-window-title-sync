@@ -1,0 +1,22 @@
+# Window Title Sync -- example configuration
+#
+# Copy to the plugin's config dir and edit. Find the path with:
+#   herdr plugin config-dir rjyo.window-title-sync
+#
+# Every key is optional. With no config.toml the plugin behaves exactly as it
+# always has: "claude: some topic (workspace)".
+
+# Prepended to every title. The most common use is a marker that makes Herdr
+# windows identifiable in a window switcher, session manager, or Moshi.
+# prefix = ""
+
+# Appended to every title, outside the " (workspace)" part.
+# suffix = ""
+
+# Append " (workspace)" to the title.
+# include_workspace = true
+
+# Hard cap on the emitted title. The prefix, suffix and workspace name are
+# reserved first, so only the title body is truncated -- a marker prefix never
+# gets cut off.
+# max_length = 80
