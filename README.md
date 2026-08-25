@@ -37,6 +37,40 @@ tab 2 (app-ios)
 tab 5 / sim (app-ios)
 ```
 
+## Configuration
+
+Optional. With no config file the titles are exactly what they were before.
+
+Drop a `config.toml` in the plugin's config dir -- find it with:
+
+```sh
+herdr plugin config-dir rjyo.window-title-sync
+```
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `prefix` | `""` | Prepended to every title. |
+| `suffix` | `""` | Appended, outside the ` (workspace)` part. |
+| `include_workspace` | `true` | Append ` (workspace)`. |
+| `max_length` | `80` | Cap on the emitted title. |
+
+The common case is a marker that makes Herdr windows identifiable in a window
+switcher or session manager:
+
+```toml
+prefix = "[herdr] "
+```
+
+```text
+[herdr] claude: Implement title sync (app-ios)
+```
+
+The prefix, suffix and workspace name are reserved before truncation, so a
+marker is never the thing that gets cut off.
+
+See [`examples/default-config.toml`](examples/default-config.toml) for the
+commented set.
+
 ## Manual Refresh
 
 ```sh
@@ -46,6 +80,16 @@ herdr plugin action invoke rjyo.window-title-sync.refresh
 ## Privacy
 
 The plugin runs locally and does not send data over the network. As a fallback, it reads local Codex and Claude Code session JSONL files to find a useful title when Herdr does not expose one directly. That means prompt text may appear in your terminal window/tab title.
+
+## Development
+
+```sh
+herdr plugin link .
+bun test.js
+```
+
+`test.js` includes a differential suite asserting that the default configuration
+emits byte-for-byte what `v0.1.0` emitted.
 
 ## Requirements
 

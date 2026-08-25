@@ -6,7 +6,41 @@ import { dirname as pathDirname, join } from "node:path";
 
 const herdr = process.env.HERDR_BIN_PATH || "herdr";
 const stateDir = process.env.HERDR_PLUGIN_STATE_DIR || "/tmp";
+const configDir = process.env.HERDR_PLUGIN_CONFIG_DIR || "";
 const statePath = join(stateDir, "last-title");
+
+const DEFAULTS = {
+  prefix: "",              // prepended to every title
+  suffix: "",              // appended, outside the " (workspace)" part
+  include_workspace: true, // append " (workspace)"
+  max_length: 80,          // cap on the emitted title
+};
+
+// Config is optional; with no file the output is unchanged. herdr hands plugins
+// a config directory and nothing else, but this already runs under bun, so
+// Bun.TOML parses it with no dependency.
+function loadConfig() {
+  let file = {};
+  if (configDir) {
+    try {
+      file = Bun.TOML.parse(readFileSync(join(configDir, "config.toml"), "utf8")) ?? {};
+    } catch (error) {
+      // A missing file is the normal case; a malformed one is worth saying out
+      // loud, since the settings would otherwise be silently ignored.
+      if (error?.code !== "ENOENT") {
+        console.error(`ignoring unreadable config.toml: ${error?.message ?? error}`);
+      }
+    }
+  }
+
+  const cfg = { ...DEFAULTS, ...file };
+  cfg.prefix = typeof cfg.prefix === "string" ? cfg.prefix : DEFAULTS.prefix;
+  cfg.suffix = typeof cfg.suffix === "string" ? cfg.suffix : DEFAULTS.suffix;
+  cfg.include_workspace = cfg.include_workspace !== false;
+  const max = parseInt(cfg.max_length, 10);
+  cfg.max_length = Number.isFinite(max) && max > 0 ? max : DEFAULTS.max_length;
+  return cfg;
+}
 
 function run(args) {
   const result = spawnSync(herdr, args, {
@@ -79,14 +113,17 @@ function fallbackTitle(tab, order) {
   return tabPart === "tab" ? "tab" : `tab ${tabPart}`;
 }
 
-// Append " (workspace)" without letting the suffix get truncated away by the
-// title cap: the title body is trimmed to leave room for the suffix.
-function withWorkspace(title, name, max = 80) {
-  if (!name) return title.slice(0, max);
-  const suffix = ` (${name})`;
-  const room = max - suffix.length;
-  if (room <= 0) return title.slice(0, max);
-  return `${title.slice(0, room).trimEnd()}${suffix}`;
+// Wrap the title: prefix + body + " (workspace)" + suffix. The fixed parts are
+// reserved first and only the body is trimmed, so neither the workspace nor a
+// marker prefix can be truncated away by the title cap.
+function decorate(cfg, title, name) {
+  const ws = cfg.include_workspace && name ? ` (${name})` : "";
+  const room = cfg.max_length - cfg.prefix.length - ws.length - cfg.suffix.length;
+  if (room <= 0) return `${cfg.prefix}${title}${cfg.suffix}`.slice(0, cfg.max_length);
+
+  // trimEnd only when something follows, matching the previous output exactly.
+  const body = ws || cfg.suffix ? title.slice(0, room).trimEnd() : title.slice(0, room);
+  return `${cfg.prefix}${body}${ws}${cfg.suffix}`;
 }
 
 function agentTitle(pane) {
@@ -183,9 +220,9 @@ function usableSessionTitle(title) {
   return true;
 }
 
-function buildTitle() {
+function buildTitle(cfg) {
   const pane = json(["pane", "current"])?.result?.pane;
-  if (!pane) return "herdr";
+  if (!pane) return decorate(cfg, "herdr", "");
 
   const workspace = pane.workspace_id
     ? json(["workspace", "get", pane.workspace_id])?.result?.workspace
@@ -193,7 +230,7 @@ function buildTitle() {
   const name = workspaceName(workspace);
 
   const title = appTitle(pane);
-  if (title) return withWorkspace(title, name);
+  if (title) return decorate(cfg, title, name);
 
   const tabs = pane.workspace_id
     ? json(["tab", "list", "--workspace", pane.workspace_id])?.result?.tabs ?? []
@@ -202,7 +239,7 @@ function buildTitle() {
   const tab = index >= 0 ? tabs[index] : null;
   const order = index >= 0 ? index + 1 : null;
 
-  return withWorkspace(fallbackTitle(tab, order), name);
+  return decorate(cfg, fallbackTitle(tab, order), name);
 }
 
 function lastTitle() {
@@ -218,14 +255,22 @@ function saveTitle(title) {
   writeFileSync(statePath, `${title}\n`);
 }
 
-try {
-  const title = buildTitle();
-  if (title !== lastTitle()) {
-    run(["terminal", "title", "set", title]);
-    saveTitle(title);
+function main() {
+  try {
+    const title = buildTitle(loadConfig());
+    if (title !== lastTitle()) {
+      run(["terminal", "title", "set", title]);
+      saveTitle(title);
+    }
+    console.log(title);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
   }
-  console.log(title);
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
 }
+
+// Only sync when run as the plugin command, so importing this (see test.js)
+// does not touch the terminal title.
+if (import.meta.main) main();
+
+export { DEFAULTS, decorate, loadConfig };
